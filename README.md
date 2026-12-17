@@ -1,110 +1,59 @@
-# AI Betting Analyzer PRO — v0.4
+# AI Betting Analyzer PRO — v0.5 Online deployment
 
-A React/Vite dashboard with a FastAPI backend for football fixtures, API-Football odds retrieval, manual odds entry, and transparent statistical analysis.
+React/Vite dashboard + FastAPI backend. This release adds configurable CORS for online hosting.
 
-## What's new in v0.4
+## Before deploying
+- Keep API keys private. Never add them to React/Vite variables or commit `.env` to GitHub.
+- The API-Football key is stored only in the backend environment variable `API_FOOTBALL_KEY`.
+- The frontend needs the public backend URL in `VITE_API_BASE_URL` (this is a URL, not a secret).
 
-- Live and date-based fixtures from API-Football.
-- Fixture odds endpoint integration (coverage depends on the API-Football subscription and bookmaker/competition availability).
-- Manual decimal odds entry alongside API-sourced odds.
-- Statistical ensemble: independent Poisson + Dixon-Coles low-score correction.
-- 1X2, goal totals, BTTS, scoreline probabilities, fair odds, implied probability, edge and expected value.
-- Basic automated tests for the probability and value calculations.
+## Deploy online with Render (two services)
 
-## Important model limitation
+### A. Upload this project to GitHub
+1. Extract the ZIP.
+2. Create a new empty GitHub repository.
+3. Upload the **contents** of the `ai-betting-analyzer` folder (so `package.json`, `src/`, and `backend/` are at repository root).
 
-"PRO" describes the feature set, not a claim that this is a trained AI model. The current model is a transparent statistical baseline. Expected-goals (xG) inputs are entered by the user and are not yet estimated from historical team data. No calibrated accuracy, profitable strategy, or positive return is claimed. Corners, cards and player props are not predicted by the goal model. Complete historical backtesting and calibration are still required before relying on any outputs.
+### B. Deploy the backend first
+1. In Render choose **New → Web Service**, connect the GitHub repository.
+2. Set **Root Directory** to `backend`.
+3. Runtime: Python 3.
+4. Build Command: `pip install -r requirements.txt`
+5. Start Command: `uvicorn app.main:app --host 0.0.0.0 --port $PORT`
+6. Add environment variable `API_FOOTBALL_KEY` with your new key.
+7. Add `API_FOOTBALL_BASE_URL` = `https://v3.football.api-sports.io`.
+8. Add `CORS_ORIGINS` temporarily as `http://localhost:5173` (we will update it after frontend deploy).
+9. Deploy. Copy the backend URL, e.g. `https://your-api.onrender.com`.
+10. Test `https://your-api.onrender.com/health` and `/docs`.
 
-## 1. Configure API-Football
+### C. Deploy the frontend
+1. In Render choose **New → Static Site**, connect the same GitHub repository.
+2. Leave **Root Directory** blank (repository root).
+3. Build Command: `npm install && npm run build`
+4. Publish Directory: `dist`
+5. Add environment variable `VITE_API_BASE_URL` = your backend URL, with no trailing slash.
+6. Deploy. Copy the frontend URL, e.g. `https://your-dashboard.onrender.com`.
 
-1. Copy `backend/.env.example` to `backend/.env`.
-2. Replace the placeholder with your new API-Football key:
+### D. Allow the frontend to call the backend
+1. Open the backend Web Service → Environment.
+2. Set `CORS_ORIGINS` to your exact frontend URL, e.g. `https://your-dashboard.onrender.com`.
+3. Save and redeploy/restart the backend.
+4. Open the frontend and verify backend status and API-Football status.
 
-```env
-API_FOOTBALL_KEY=YOUR_NEW_KEY
-API_FOOTBALL_BASE_URL=https://v3.football.api-sports.io
-```
-
-3. Keep `backend/.env` private. Never put the key in React files, screenshots, GitHub, or chat.
-4. API-Football plan limits, fixture coverage and odds availability vary by subscription.
-
-## 2. Start the backend (Windows PowerShell)
-
-```powershell
-cd backend
-py -m venv .venv
-.venv\Scripts\Activate.ps1
+## Local development
+Backend (from `backend/`):
+```bash
+python -m venv .venv
+# Windows PowerShell: .venv\Scripts\Activate.ps1
 pip install -r requirements.txt
 uvicorn app.main:app --reload
 ```
-
-If PowerShell blocks activation, run the venv executable directly:
-
-```powershell
-.venv\Scripts\python.exe -m pip install -r requirements.txt
-.venv\Scripts\python.exe -m uvicorn app.main:app --reload
-```
-
-Backend docs: http://127.0.0.1:8000/docs
-Health: http://127.0.0.1:8000/health
-
-## 3. Start the frontend
-
-Open a second terminal at the project root:
-
+Frontend (from project root, separate terminal):
 ```bash
 npm install
 npm run dev
 ```
+Optional root `.env` for local frontend: `VITE_API_BASE_URL=http://127.0.0.1:8000`.
 
-Open the local Vite URL printed in the terminal (usually http://localhost:5173).
-
-Optional root `.env`:
-
-```env
-VITE_API_BASE_URL=http://127.0.0.1:8000
-```
-
-## 4. API endpoints
-
-- `GET /health`
-- `GET /provider/status`
-- `GET /fixtures/live`
-- `GET /fixtures?date=YYYY-MM-DD&timezone=Africa/Casablanca`
-- `GET /fixtures/{fixture_id}/statistics`
-- `GET /fixtures/{fixture_id}/odds`
-- `GET /markets`
-- `POST /analysis/goals`
-- `POST /analysis/pro`
-- `POST /analysis/value`
-
-Example `/analysis/pro` request:
-
-```json
-{
-  "home_team": "Home FC",
-  "away_team": "Away FC",
-  "home_expected_goals": 1.45,
-  "away_expected_goals": 1.10,
-  "max_goals": 10,
-  "manual_odds": {
-    "home_win": 2.10,
-    "draw": 3.20,
-    "away_win": 3.60,
-    "over_2_5": 1.90,
-    "btts_yes": 1.85
-  }
-}
-```
-
-## 5. Run backend tests
-
-From the `backend` directory:
-
-```bash
-pytest -q
-```
-
-## Odds mode: API + manual
-
-The dashboard retrieves provider odds for a selected fixture and supports manual decimal odds entry for the markets shown in the analysis form. API odds are currently retrieved and exposed as raw provider data; bookmaker/market normalization into the model's manual odds form is a follow-up integration step because API-Football's response structure and coverage differ by fixture and plan.
+## Current model limitations
+The current engine is a transparent Poisson + Dixon-Coles statistical baseline. It is not a trained or calibrated AI model. xG inputs are manually supplied; historical data, rigorous backtesting, probability calibration, and dedicated corners/cards models remain future work. API-Football odds availability depends on plan and match coverage. Odds returned by the provider are exposed as raw provider data; full normalization into every model market is not yet complete.
